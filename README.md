@@ -2,7 +2,7 @@
 
 A small interactive stick figure built with Svelte 5 and SVG. Move close to make the figure reach, drag a joint to swing it, then release. Focus the figure and press Space or Enter to jump.
 
-The physics run at 120 Hz with constrained Verlet integration. The scarf follows two additional links.
+The physics run at 120 Hz with constrained Verlet integration.
 
 ## Run locally
 

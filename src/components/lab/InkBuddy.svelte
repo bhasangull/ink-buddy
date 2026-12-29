@@ -27,15 +27,13 @@
 			my = (a.y + b.y) * 0.5 - drift;
 		const nx = (b.x + c.x) * 0.5 - drift,
 			ny = (b.y + c.y) * 0.5 + drift;
-		const entry = `${b.x * 0.75 + mx * 0.25} ${b.y * 0.75 + my * 0.25}`;
-		const exit = `${b.x * 0.75 + nx * 0.25} ${b.y * 0.75 + ny * 0.25}`;
+		const entry = `${b.x * 0.52 + mx * 0.48} ${b.y * 0.52 + my * 0.48}`;
+		const exit = `${b.x * 0.52 + nx * 0.48} ${b.y * 0.52 + ny * 0.48}`;
 		return `M${a.x} ${a.y} Q${mx} ${my} ${entry} Q${b.x} ${b.y} ${exit} Q${nx} ${ny} ${c.x} ${c.y}`;
 	}
 	let joints = $state.raw(buddy.joints);
-	let tail = $state.raw(buddy.scarf);
 	let gaze = $state.raw<Point>({ x: 0, y: 0 });
 	let blink = $state(false),
-		surprised = $state(false),
 		hot = $state(false);
 	let active = $state<number>();
 	const head = $derived(joints[0]);
@@ -127,7 +125,6 @@
 				buddy.step();
 			}
 			joints = buddy.joints.map((p) => ({ ...p }));
-			tail = [...buddy.scarf];
 			const target = buddy.target;
 			const dx = target ? target.x - head.x : 0,
 				dy = target ? target.y - head.y : 0;
@@ -139,7 +136,6 @@
 			};
 			ink = motion.matches ? 0 : Math.floor(t * 8);
 			blink = !motion.matches && t % 3.7 > 3.55;
-			surprised = buddy.loose;
 			frame = requestAnimationFrame(tick);
 		}
 		frame = requestAnimationFrame(tick);
@@ -172,46 +168,33 @@
 		onkeydown={key}
 	>
 		<g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
-			<path d={stroke(head, neck, joints[2], 0, ink)} stroke-width="6" />
+			<path d={stroke(head, neck, joints[2], 0, ink)} stroke-width="3.8" />
 			{#each [3, 5, 7, 9] as i (i)}
 				{@const end = joints[i + 1]}
-				<path d={stroke(joints[i < 7 ? 1 : 2], joints[i], end, i, ink)} stroke-width="5" />
-				{#if i < 7}
-					<circle cx={end.x} cy={end.y} r="4.6" fill="currentColor" />
-				{:else}
+				<path d={stroke(joints[i < 7 ? 1 : 2], joints[i], end, i, ink)} stroke-width="3.4" />
+				{#if i > 6}
 					<path
 						transform={`translate(${end.x} ${end.y}) scale(${i === 7 ? -1 : 1} 1)`}
-						d="M-2 1 Q-2 -5 3 -4 Q13 -3 13 1 Q10 3 -2 2Z"
-						fill="currentColor"
-						stroke-width="2.5"
+						d="M0 -1 Q2 1 13 0"
+						stroke-width="4"
 					/>
 				{/if}
 			{/each}
-			<path d={stroke(neck, tail[0], tail[1], 2, ink)} stroke="#de603d" stroke-width="10" />
-			<g transform={`translate(${neck.x} ${neck.y}) rotate(${angle})`}>
-				<path d="M-12 -1 Q-2 4 12 -2" stroke="#ff8552" stroke-width="11" />
-			</g>
-			<g transform={`translate(${head.x} ${head.y}) rotate(${angle})`}>
-				<path d="M-4 -26 C-6 -32 -10 -35 -14 -34 M-3 -26 Q-1 -35 5 -37" stroke-width="3.4" />
+
+			<g transform={`translate(${head.x} ${head.y}) rotate(${angle - 8})`}>
 				<path
-					d="M-29 3 C-29 -15 -16 -28 -1 -28 C17 -29 29 -15 29 4 C29 20 17 26 0 26 C-18 26 -29 20 -29 3Z"
-					fill="#fff4df"
-					stroke="var(--buddy-outline)"
-					stroke-width="3.5"
+					d="M-9 -23 C-23 -19 -27 -2 -22 12 C-17 27 3 30 16 19 C27 10 27 -7 19 -18 C12 -28 -3 -29 -14 -21"
+					fill={autoplay ? 'var(--surface)' : 'var(--bg)'}
+					stroke-width="3.35"
 				/>
-				<g transform={`translate(${gaze.x} ${gaze.y + 2})`} stroke="#392f29">
-					{#each [-1, 1] as side (side)}
-						<ellipse cx={side * 14} cy="5" rx="3.5" ry="1.9" fill="#f4ad89" stroke="none" />
+				<path d="M-20 -13 Q-17 -23 -3 -27" opacity=".72" stroke-width="1.45" />
+				<g transform={`translate(${gaze.x + 2} ${gaze.y + 1}) rotate(6)`}>
+					{#each [-5, 6] as x (x)}
 						<path
-							d={blink ? `M${side * 9 - 2} -1h4` : `M${side * 9} -4v3`}
-							stroke-width={blink ? 2 : 4.4}
+							d={blink ? `M${x - 2} 0h4` : `M${x} -3l-.4 5`}
+							stroke-width={blink ? 1.75 : 3.4}
 						/>
 					{/each}
-					{#if surprised}
-						<ellipse cy="6" rx="2.3" ry="2.8" fill="#392f29" stroke-width="1" />
-					{:else}
-						<path d="M-3 5 Q0 8.5 3 5" stroke-width="2.1" />
-					{/if}
 				</g>
 			</g>
 		</g>
@@ -242,7 +225,6 @@
 		display: block;
 		user-select: none;
 		color: var(--fg);
-		--buddy-outline: color-mix(in srgb, var(--fg) 90%, #8f7157);
 		pointer-events: none;
 	}
 	.space svg {

@@ -41,18 +41,21 @@ function poseAt(x: number, t: number, rise = 1, facing = 1, target?: Point, gest
 	const lean = (clamp(dx * 0.028, -4, 4) + 1.25 * Math.sin(t * 1.9)) * rest;
 	const bob = Math.sin(t * 2.6) * 1.1 * rest;
 	const h = pt(
-		x - facing * (12 * (1 - tuck) + 5 * (1 - stand)) + lean * 0.2,
+		x - facing * (12 * (1 - tuck) + 5 * (1 - stand)) + lean * 0.2 - rest * 4,
 		303 - 25 * tuck - 19 * push - 23 * stand + bob,
 	);
-	const tilt = facing * (1.19 - 0.42 * tuck - 0.77 * push) + lean / 54;
+	const tilt = facing * (1.19 - 0.42 * tuck - 0.77 * push) + (lean + rest * 4) / 54;
 	const n = pt(h.x + 54 * Math.sin(tilt), h.y - 54 * Math.cos(tilt));
-	const look = facing * (1.51 - 0.88 * tuck - 0.63 * push) + lean * 0.035;
+	const look = facing * (1.51 - 0.88 * tuck - 0.63 * push) + lean * 0.03 + rest * 0.085;
 	const pose = [pt(n.x + 36 * Math.sin(look), n.y - 36 * Math.cos(look)), n, h];
 	for (const side of [-1, 1]) {
 		const isFront = side === facing;
 		const lift = smooth((rise - (isFront ? 0.36 : 0.2)) / 0.36);
-		const hand = pt(n.x + side * (23 + Math.sin(t * 2 + side) * 1.7), n.y + 56);
-		const foot = pt(x + side * 21 - facing * (isFront ? 34 : 52) * (1 - tuck), floor);
+		const hand = pt(
+			n.x + side * ((side < 0 ? 15 : 22) + Math.sin(t * 1.65 + side) * 1.25),
+			n.y + (side < 0 ? 51 : 57),
+		);
+		const foot = pt(x + side * 19 - facing * (isFront ? 34 : 52) * (1 - tuck), floor);
 		hand.x += (x + facing * (isFront ? 57 : -12) - hand.x) * (1 - lift);
 		hand.y += (floor - hand.y) * (1 - lift);
 		if (target && side * dx > 0 && gesture > 0) {
@@ -82,8 +85,6 @@ function constrain(a: Point, b: Point, length: number, share: number) {
 }
 
 export class Buddy {
-	private previousScarf = [pt(212, 179), pt(186, 184)];
-
 	private left = 0;
 	private right = 480;
 	private ceiling = 0;
@@ -98,7 +99,6 @@ export class Buddy {
 	private offset = pt(0, 0);
 	joints = poseAt(240, 0);
 	previous = poseAt(240, 0);
-	scarf = [pt(212, 179), pt(186, 184)];
 	grabbed = -1;
 	target?: Point;
 	resize(width: number, height: number) {
@@ -107,8 +107,7 @@ export class Buddy {
 		this.right = 240 + width / 2;
 		this.ceiling = 350 - height;
 		const next = clamp(this.home, this.left + 61, this.right - 61);
-		for (const p of [...this.joints, ...this.previous, ...this.scarf, ...this.previousScarf])
-			p.x += next - this.home;
+		for (const p of [...this.joints, ...this.previous]) p.x += next - this.home;
 		this.home = next;
 	}
 	get loose() {
@@ -237,17 +236,6 @@ export class Buddy {
 				p.y = clamp(p.y, this.ceiling + r, floor + 6 - r);
 				if (p.y >= floor + 6 - r) this.previous[i].x += (p.x - this.previous[i].x) * 0.12;
 			}
-		}
-		for (const [i, p] of this.scarf.entries()) {
-			const old = this.previousScarf[i],
-				x = p.x,
-				y = p.y;
-			p.x += (x - old.x) * 0.94 - 0.18;
-			p.y += (y - old.y) * 0.94 + 0.11 * Math.sin(this.time * 4 - i) + 0.18;
-			Object.assign(old, { x, y });
-			constrain(this.scarf[i - 1] ?? j[neck], p, 18, 0);
-			p.y = clamp(p.y, this.ceiling + 5, floor);
-			p.x = clamp(p.x, this.left + 6, this.right - 6);
 		}
 	}
 }
