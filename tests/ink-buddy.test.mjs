@@ -1,0 +1,28 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { Buddy } from '../src/components/lab/ink-buddy.ts';
+
+test('Ink Buddy recovers after being thrown by each joint', () => {
+	for (let i = 0; i < 11; i++) {
+		const buddy = new Buddy();
+		assert.equal(buddy.grab({ x: 0, y: 0 }), false);
+		assert.ok(buddy.grab({ ...buddy.joints[i] }));
+		buddy.target = { x: i % 2 ? 650 : -100, y: 27 };
+		for (let j = 0; j < 60; j++) buddy.step();
+		buddy.drop();
+		for (let j = 0; j < 240; j++) buddy.step();
+		assert.ok(buddy.joints.every((p) => p.x >= 0 && p.x <= 480 && p.y > 0 && p.y <= 314));
+		assert.ok(buddy.joints[0].y < 155);
+		assert.ok(buddy.joints[8].y > 310 && buddy.joints[10].y > 310);
+	}
+});
+
+test('Ink Buddy reaches toward a nearby pointer with the closest hand or foot', () => {
+	const buddy = new Buddy();
+	buddy.target = { x: 316, y: 176 };
+	for (let i = 0; i < 90; i++) buddy.step();
+	assert.ok(buddy.joints[6].x > 300);
+	buddy.target = { x: 170, y: 275 };
+	for (let i = 0; i < 90; i++) buddy.step();
+	assert.ok(buddy.joints[8].x < 185);
+});
