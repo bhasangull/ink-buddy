@@ -26,3 +26,21 @@ test('Ink Buddy reaches toward a nearby pointer with the closest hand or foot', 
 	for (let i = 0; i < 90; i++) buddy.step();
 	assert.ok(buddy.joints[8].x < 185);
 });
+
+test('A high throw stays airborne until landing and the figure remains reachable after resize', () => {
+	const buddy = new Buddy();
+	buddy.resize(1500, 1100);
+	buddy.grab({ ...buddy.joints[0] });
+	buddy.target = { x: 870, y: -670 };
+	for (let i = 0; i < 140; i++) buddy.step();
+	assert.ok(buddy.joints[0].x > 850);
+	buddy.drop();
+	for (let i = 0; i < 80; i++) buddy.step();
+	assert.ok(buddy.loose);
+	for (let i = 0; i < 450; i++) buddy.step();
+	assert.ok(!buddy.loose);
+	assert.ok(buddy.joints[2].x > 480);
+	buddy.resize(360, 540);
+	for (let i = 0; i < 90; i++) buddy.step();
+	assert.ok(buddy.joints.every((p) => p.x >= 60 && p.x <= 420));
+});

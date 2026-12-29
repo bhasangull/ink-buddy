@@ -1,9 +1,35 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { Buddy, clamp, type Point } from './ink-buddy';
+	import { Buddy, type Point } from './ink-buddy';
 	let { locale = 'en', autoplay = false }: { locale?: 'en' | 'tr'; autoplay?: boolean } = $props();
 	const buddy = new Buddy();
 	let stage: SVGSVGElement;
+	let space: HTMLDivElement;
+	let viewBox = $state('0 0 480 380');
+	let ink = $state(0);
+	function size() {
+		const rect = space.getBoundingClientRect();
+		const width = document.documentElement.clientWidth;
+		const height = Math.round(rect.bottom + window.scrollY);
+		const scale = Math.min(1.48, Math.max(0.86, width / 660), height / 320);
+		const w = width / scale,
+			h = height / scale;
+		stage.style.width = width + 'px';
+		stage.style.height = height + 'px';
+		stage.style.left = -rect.left + 'px';
+		viewBox = [240 - w / 2, 350 - h, w, h].join(' ');
+		buddy.resize(w, h);
+	}
+	function stroke(a: Point, b: Point, c: Point, id: number, phase: number) {
+		const drift = Math.sin(phase * 7 + id) * 0.72;
+		const mx = (a.x + b.x) * 0.5 + drift,
+			my = (a.y + b.y) * 0.5 - drift;
+		const nx = (b.x + c.x) * 0.5 - drift,
+			ny = (b.y + c.y) * 0.5 + drift;
+		const entry = `${b.x * 0.75 + mx * 0.25} ${b.y * 0.75 + my * 0.25}`;
+		const exit = `${b.x * 0.75 + nx * 0.25} ${b.y * 0.75 + ny * 0.25}`;
+		return `M${a.x} ${a.y} Q${mx} ${my} ${entry} Q${b.x} ${b.y} ${exit} Q${nx} ${ny} ${c.x} ${c.y}`;
+	}
 	let joints = $state.raw(buddy.joints);
 	let tail = $state.raw(buddy.scarf);
 	let gaze = $state.raw<Point>({ x: 0, y: 0 });
@@ -56,6 +82,14 @@
 			t = 0,
 			frame = 0;
 		let lift: Point | undefined;
+		const observer = new ResizeObserver(size);
+		if (!autoplay) {
+			size();
+			observer.observe(space);
+			observer.observe(document.documentElement);
+			window.addEventListener('pointermove', move);
+			window.addEventListener('blur', leave);
+		}
 		const motion = matchMedia('(prefers-reduced-motion: reduce)');
 		function tick(now: number) {
 			const dt = Math.min(0.05, (now - last) / 1000);
@@ -96,87 +130,118 @@
 				x: gaze.x + ((dx / d) * 10 - gaze.x) * ease,
 				y: gaze.y + ((dy / d) * 8 - gaze.y) * ease,
 			};
+			ink = motion.matches ? 0 : Math.floor(t * 8);
 			blink = !motion.matches && t % 3.7 > 3.55;
 			surprised = buddy.loose;
 			frame = requestAnimationFrame(tick);
 		}
 		frame = requestAnimationFrame(tick);
-		return () => cancelAnimationFrame(frame);
+		return () => {
+			observer.disconnect();
+
+			window.removeEventListener('pointermove', move);
+			window.removeEventListener('blur', leave);
+			cancelAnimationFrame(frame);
+		};
 	});
 </script>
 
-<svg
-	bind:this={stage}
-	viewBox="0 0 480 380"
-	class:preview={autoplay}
-	class:cursor-grabbing={active !== undefined}
-	class:cursor-grab={hot && active === undefined}
-	role="button"
-	tabindex={autoplay ? -1 : 0}
-	aria-label={locale === 'tr'
-		? 'Çöp Adam. Zıplatmak için boşluk tuşuna bas.'
-		: 'Ink Buddy. Press Space to jump.'}
-	onpointerdown={down}
-	onpointermove={move}
-	onpointerleave={leave}
-	onpointerup={release}
-	onpointercancel={release}
-	onlostpointercapture={release}
-	onkeydown={key}
->
-	<ellipse
-		cx={joints[2].x}
-		cy="322"
-		rx={clamp(64 + (joints[2].y - 236) * 0.28, 19, 80)}
-		ry="5"
-		fill="currentColor"
-		opacity=".105"
-	/>
-	<g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
-		<path d={path(head, neck, joints[2])} stroke-width="8" />
-		{#each [3, 5, 7, 9] as i (i)}
-			{@const end = joints[i + 1]}
-			<path d={path(joints[i < 7 ? 1 : 2], joints[i], end)} stroke-width="7" />
-			{#if i < 7}
-				<circle cx={end.x} cy={end.y} r="5.8" fill="currentColor" />
-			{:else}
-				<path d={path(end, { x: end.x + (i === 7 ? -11 : 11), y: end.y })} stroke-width="10" />
-			{/if}
-		{/each}
-		<path d={path(neck, tail[0], tail[1])} stroke="#e8753d" stroke-width="10" />
-		<g transform={`translate(${neck.x} ${neck.y}) rotate(${angle})`}>
-			<path d="M-10 -2 Q0 2 10 -2" stroke="#ff9556" stroke-width="12" />
-		</g>
-		<g transform={`translate(${head.x} ${head.y}) rotate(${angle})`}>
-			<circle r="26" fill={autoplay ? 'var(--surface)' : 'var(--bg)'} stroke-width="6" />
-			<g transform={`translate(${gaze.x} ${gaze.y})`}>
-				{#each [-7, 7] as x (x)}
-					<path d={blink ? `M${x - 2} -2h4` : `M${x} -5v4`} stroke-width={blink ? 2.5 : 4} />
-				{/each}
-				{#if surprised}
-					<ellipse cy="8" rx="2.5" ry="3.5" stroke-width="2.5" />
+<div bind:this={space} class:space={!autoplay} class:tile={autoplay}>
+	<svg
+		bind:this={stage}
+		{viewBox}
+		class:preview={autoplay}
+		class:cursor-grabbing={active !== undefined}
+		class:cursor-grab={hot && active === undefined}
+		role="button"
+		tabindex={autoplay ? -1 : 0}
+		aria-label={locale === 'tr'
+			? 'Çöp Adam. Zıplatmak için boşluk tuşuna bas.'
+			: 'Ink Buddy. Press Space to jump.'}
+		onpointerdown={down}
+		onpointerup={release}
+		onpointercancel={release}
+		onlostpointercapture={release}
+		onkeydown={key}
+	>
+		<g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+			<path d={stroke(head, neck, joints[2], 0, ink)} stroke-width="5.6" />
+			{#each [3, 5, 7, 9] as i (i)}
+				{@const end = joints[i + 1]}
+				<path d={stroke(joints[i < 7 ? 1 : 2], joints[i], end, i, ink)} stroke-width="5" />
+				{#if i < 7}
+					<circle cx={end.x} cy={end.y} r="4" fill="currentColor" />
 				{:else}
-					<path d="M-4 7 Q0 11 4 7" stroke-width="2.6" />
+					<path d={path(end, { x: end.x + (i === 7 ? -11 : 11), y: end.y })} stroke-width="7" />
 				{/if}
+			{/each}
+			<path d={stroke(neck, tail[0], tail[1], 2, ink)} stroke="#e8753d" stroke-width="7" />
+			<g transform={`translate(${neck.x} ${neck.y}) rotate(${angle})`}>
+				<path d="M-10 -2 Q0 2 10 -2" stroke="#ff9556" stroke-width="9" />
+			</g>
+			<g transform={`translate(${head.x} ${head.y}) rotate(${angle})`}>
+				<path
+					d="M1 -26 C17 -26 27 -15 26 1 C26 16 15 27 -1 26 C-17 25 -27 15 -26 -2 C-25 -17 -15 -27 2 -26"
+					transform={`rotate(${Math.sin(ink * 3) * 7})`}
+					fill={autoplay ? 'var(--surface)' : 'var(--bg)'}
+					stroke-width="4.5"
+				/>
+				<g transform={`translate(${gaze.x} ${gaze.y})`}>
+					{#each [-7, 7] as x (x)}
+						<path d={blink ? `M${x - 2} -2h4` : `M${x} -5v4`} stroke-width={blink ? 2.5 : 4} />
+					{/each}
+					{#if surprised}
+						<ellipse cy="8" rx="2.5" ry="3.5" stroke-width="2.5" />
+					{:else}
+						<path d="M-4 7 Q0 11 4 7" stroke-width="2.6" />
+					{/if}
+				</g>
 			</g>
 		</g>
-	</g>
-</svg>
+		{#if !autoplay}
+			<g class="hit">
+				<circle cx={head.x} cy={head.y} r="34" fill="transparent" />
+				<path
+					d={path(head, neck, joints[2]) +
+						path(joints[4], joints[3], neck, joints[5], joints[6]) +
+						path(joints[8], joints[7], joints[2], joints[9], joints[10])}
+					fill="none"
+					stroke="transparent"
+					stroke-width="40"
+					stroke-linecap="round"
+				/>
+			</g>
+		{/if}
+	</svg>
+</div>
 
 <style>
+	.space {
+		position: relative;
+		height: max(320px, 100svh - 385px);
+		pointer-events: none;
+	}
 	svg {
 		display: block;
-		width: 100%;
-		max-width: 590px;
-		margin: auto;
-		touch-action: none;
 		user-select: none;
 		color: var(--fg);
-		overflow: visible;
+		pointer-events: none;
 	}
+	.space svg {
+		position: absolute;
+		bottom: 0;
+		left: 0;
+		width: 100%;
+		height: 100%;
+		z-index: 8;
+	}
+	.hit {
+		pointer-events: visiblePainted;
+		touch-action: none;
+	}
+	.tile,
 	.preview {
 		width: 100%;
 		height: 100%;
-		pointer-events: none;
 	}
 </style>

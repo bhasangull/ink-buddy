@@ -31,16 +31,16 @@ function standing(x: number, t: number, target?: Point) {
 	const bob = Math.sin(t * 3) * 2;
 	const n = pt(x + lean, 182 + bob);
 	const h = pt(x + lean * 0.26, 236 + bob);
-	const pose = [pt(n.x + lean * 0.24, n.y - 36), n, h];
+	const pose = [pt(n.x + lean * 0.54, n.y - 36), n, h];
 	for (const side of [-1, 1]) {
-		const hand = pt(n.x + side * (33 + Math.sin(t * 2) * 3), n.y + 57);
+		const hand = pt(n.x + side * (30 + Math.sin(t * 2) * 3), n.y + 61);
 		const foot = pt(x + side * 25, floor);
 		if (target && side * dx > 0) {
 			const isKick = target.y > 262;
 			const end = isKick ? foot : hand;
 			const start = isKick ? h : n;
 			const d = distance(start, target);
-			const reach = clamp((165 - d) / 68, 0, 1) * clamp(Math.abs(dx) / 26, 0, 1);
+			const reach = clamp((208 - d) / 109, 0, 1) * clamp(Math.abs(dx) / 26, 0, 1);
 			const scale = Math.min(1, (isKick ? 79 : 70) / Math.max(1, d));
 			end.x += reach * (start.x + (target.x - start.x) * scale - end.x);
 			end.y += reach * (start.y + (target.y - start.y) * scale - end.y);
@@ -67,7 +67,11 @@ function constrain(a: Point, b: Point, length: number, share: number) {
 export class Buddy {
 	private previousScarf = [pt(212, 179), pt(186, 184)];
 
+	private left = 0;
+	private right = 480;
+	private ceiling = 0;
 	private home = 240;
+	private recovery = 1;
 	private time = 0;
 	private released = 0;
 	private offset = pt(0, 0);
@@ -76,6 +80,15 @@ export class Buddy {
 	scarf = [pt(212, 179), pt(186, 184)];
 	grabbed = -1;
 	target?: Point;
+	resize(width: number, height: number) {
+		this.left = 240 - width / 2;
+		this.right = 240 + width / 2;
+		this.ceiling = 350 - height;
+		const next = clamp(this.home, this.left + 61, this.right - 61);
+		for (const p of [...this.joints, ...this.previous, ...this.scarf, ...this.previousScarf])
+			p.x += next - this.home;
+		this.home = next;
+	}
 	get loose() {
 		return this.grabbed >= 0 || this.released > 0;
 	}
@@ -108,18 +121,22 @@ export class Buddy {
 	drop() {
 		if (this.grabbed < 0) return;
 		this.grabbed = -1;
-		this.released = 0.62;
+		this.released = 0.36;
+		this.recovery = 0;
 		this.target = undefined;
 	}
 	// Fixed 120 Hz Verlet integration. Each link distributes its error between free ends.
 	step() {
 		this.time += 1 / 120;
 		const j = this.joints;
-		if (this.released > 0) {
-			this.home = clamp(j[hip].x, 85, 395);
-			this.released = Math.max(0, this.released - 1 / 120);
+		if (this.grabbed < 0 && this.released > 0) {
+			this.home = clamp(j[hip].x, this.left + 61, this.right - 61);
+			if (j.some((p) => p.y >= floor - 1) || j[head].y >= floor - 25 || this.released < 0.36)
+				this.released = Math.max(0, this.released - 1 / 120);
 		}
 		const pose = this.loose ? undefined : standing(this.home, this.time, this.target);
+		if (pose) this.recovery = Math.min(1, this.recovery + 1 / 60);
+		const strength = this.recovery * this.recovery * (3 - 2 * this.recovery);
 		for (const [i, p] of j.entries()) {
 			const old = this.previous[i];
 			const vx = p.x - old.x,
@@ -129,8 +146,8 @@ export class Buddy {
 				p.x += clamp(this.target.x + this.offset.x - p.x, -19, 19);
 				p.y += clamp(this.target.y + this.offset.y - p.y, -19, 19);
 			} else if (pose) {
-				p.x += vx * 0.8 + (pose[i].x - p.x) * 0.032;
-				p.y += vy * 0.8 + (pose[i].y - p.y) * 0.032;
+				p.x += vx * 0.8 + (pose[i].x - p.x) * (0.002 + 0.03 * strength);
+				p.y += vy * 0.8 + (pose[i].y - p.y) * (0.002 + 0.03 * strength);
 			} else {
 				p.x += clamp(vx, -10, 10) * 0.994;
 				p.y += clamp(vy, -10, 10) * 0.994 + 0.106;
@@ -141,8 +158,8 @@ export class Buddy {
 				constrain(j[a], j[b], len, a === this.grabbed ? 0 : b === this.grabbed ? 1 : 0.5);
 			for (const [i, p] of j.entries()) {
 				const r = i === head ? 30 : 6;
-				p.x = clamp(p.x, r, 480 - r);
-				p.y = clamp(p.y, r, floor + 6 - r);
+				p.x = clamp(p.x, this.left + r, this.right - r);
+				p.y = clamp(p.y, this.ceiling + r, floor + 6 - r);
 				if (p.y >= floor + 6 - r) this.previous[i].x += (p.x - this.previous[i].x) * 0.12;
 			}
 		}
@@ -154,7 +171,8 @@ export class Buddy {
 			p.y += (y - old.y) * 0.94 + 0.18 * Math.sin(this.time * 4 - i) + 0.04;
 			Object.assign(old, { x, y });
 			constrain(this.scarf[i - 1] ?? j[neck], p, 25, 0);
-			p.y = Math.min(p.y, floor);
+			p.y = clamp(p.y, this.ceiling + 5, floor);
+			p.x = clamp(p.x, this.left + 6, this.right - 6);
 		}
 	}
 }
