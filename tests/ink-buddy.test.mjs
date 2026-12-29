@@ -17,16 +17,31 @@ test('Ink Buddy recovers after being thrown by each joint', () => {
 	}
 });
 
-test('Ink Buddy reaches toward a nearby pointer with the closest hand or foot', () => {
-	const buddy = new Buddy();
-	buddy.target = { x: 316, y: 176 };
-	for (let i = 0; i < 90; i++) buddy.step();
-	assert.ok(buddy.joints[6].x > 300);
-	buddy.target = { x: 170, y: 275 };
-	for (let i = 0; i < 90; i++) buddy.step();
-	assert.ok(buddy.joints[8].x < 185);
+test('Only a close approach triggers a small gesture, which fades even if the pointer stays', () => {
+	const b = new Buddy();
+	b.target = { x: 316, y: 176 };
+	for (let i = 0; i < 90; i++) b.step();
+	assert.ok(b.joints[6].x < 272);
+	b.target = { x: 301, y: 216 };
+	for (let i = 0; i < 32; i++) b.step();
+	assert.ok(b.joints[6].x > 275 && b.joints[6].x < 290);
+	for (let i = 0; i < 180; i++) {
+		b.step();
+		if (i > 65) assert.ok(b.joints[6].x < 272);
+	}
 });
-
+test('The figure braces on a hand before standing', () => {
+	const b = new Buddy();
+	b.grab({ ...b.joints[0] });
+	b.target = { x: 335, y: 290 };
+	for (let i = 0; i < 70; i++) b.step();
+	b.drop();
+	for (let i = 0; i < 56; i++) b.step();
+	assert.ok(b.joints[2].y > 270);
+	assert.ok(Math.max(b.joints[4].y, b.joints[6].y) > 303);
+	for (let i = 0; i < 130; i++) b.step();
+	assert.ok(b.joints[2].y < 243);
+});
 test('A high throw stays airborne until landing and the figure remains reachable after resize', () => {
 	const buddy = new Buddy();
 	buddy.resize(1500, 1100);
@@ -40,6 +55,7 @@ test('A high throw stays airborne until landing and the figure remains reachable
 	for (let i = 0; i < 450; i++) buddy.step();
 	assert.ok(!buddy.loose);
 	assert.ok(buddy.joints[2].x > 480);
+	buddy.resize(0, NaN);
 	buddy.resize(360, 540);
 	for (let i = 0; i < 90; i++) buddy.step();
 	assert.ok(buddy.joints.every((p) => p.x >= 60 && p.x <= 420));

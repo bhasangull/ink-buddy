@@ -11,6 +11,7 @@
 		const rect = space.getBoundingClientRect();
 		const width = document.documentElement.clientWidth;
 		const height = Math.round(rect.bottom + window.scrollY);
+		if (width <= 0 || height <= 0) return;
 		const scale = Math.min(1.48, Math.max(0.86, width / 660), height / 320);
 		const w = width / scale,
 			h = height / scale;
@@ -42,18 +43,23 @@
 	const angle = $derived((Math.atan2(head.x - neck.x, neck.y - head.y) * 180) / Math.PI);
 	const path = (...points: Point[]) => 'M' + points.map((p) => p.x + ' ' + p.y).join(' L');
 	function point(e: PointerEvent) {
-		const screen = stage.getScreenCTM()!;
-		return new DOMPoint(e.clientX, e.clientY).matrixTransform(screen.inverse());
+		const screen = stage.getScreenCTM();
+		if (!screen) return;
+		const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(screen.inverse());
+		return Number.isFinite(p.x) && Number.isFinite(p.y) ? p : undefined;
 	}
 	function down(e: PointerEvent) {
-		if (active !== undefined || e.button !== 0 || !buddy.grab(point(e))) return;
+		const p = point(e);
+		if (!p || active !== undefined || e.button !== 0 || !buddy.grab(p)) return;
 		e.preventDefault();
 		active = e.pointerId;
 		stage.setPointerCapture(active);
 	}
 	function move(e: PointerEvent) {
 		if (active !== undefined && active !== e.pointerId) return;
-		buddy.target = point(e);
+		const p = point(e);
+		if (!p) return;
+		buddy.target = p;
 		hot = buddy.pick(buddy.target) >= 0;
 	}
 	function release(e: PointerEvent) {
@@ -73,7 +79,7 @@
 		e.preventDefault();
 		if (e.repeat || buddy.loose) return;
 		buddy.grab(head);
-		buddy.drop();
+		buddy.drop(true);
 		for (const p of buddy.previous) p.y += 5;
 	}
 	onMount(() => {
@@ -101,7 +107,7 @@
 				if (autoplay) {
 					const phase = t % 6;
 					if (phase < 2) {
-						buddy.target = { x: buddy.joints[2].x + 87, y: 184 - 57 * Math.sin(phase * 2.7) };
+						buddy.target = { x: buddy.joints[2].x + 58, y: 206 - 35 * Math.sin(phase * 2.7) };
 					} else if (phase < 3.4) {
 						if (!lift) {
 							lift = { ...buddy.joints[6] };
@@ -127,8 +133,8 @@
 			const d = Math.max(85, Math.hypot(dx, dy));
 			const ease = 1 - Math.exp(-dt * 16);
 			gaze = {
-				x: gaze.x + ((dx / d) * 10 - gaze.x) * ease,
-				y: gaze.y + ((dy / d) * 8 - gaze.y) * ease,
+				x: gaze.x + ((dx / d) * 8 - gaze.x) * ease,
+				y: gaze.y + ((dy / d) * 6 - gaze.y) * ease,
 			};
 			ink = motion.matches ? 0 : Math.floor(t * 8);
 			blink = !motion.matches && t % 3.7 > 3.55;
@@ -165,35 +171,45 @@
 		onkeydown={key}
 	>
 		<g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
-			<path d={stroke(head, neck, joints[2], 0, ink)} stroke-width="5.6" />
+			<path d={stroke(head, neck, joints[2], 0, ink)} stroke-width="6" />
 			{#each [3, 5, 7, 9] as i (i)}
 				{@const end = joints[i + 1]}
 				<path d={stroke(joints[i < 7 ? 1 : 2], joints[i], end, i, ink)} stroke-width="5" />
 				{#if i < 7}
-					<circle cx={end.x} cy={end.y} r="4" fill="currentColor" />
+					<circle cx={end.x} cy={end.y} r="4.6" fill="currentColor" />
 				{:else}
-					<path d={path(end, { x: end.x + (i === 7 ? -11 : 11), y: end.y })} stroke-width="7" />
+					<path
+						transform={`translate(${end.x} ${end.y}) scale(${i === 7 ? -1 : 1} 1)`}
+						d="M-2 1 Q-2 -5 3 -4 Q13 -3 13 1 Q10 3 -2 2Z"
+						fill="currentColor"
+						stroke-width="2.5"
+					/>
 				{/if}
 			{/each}
-			<path d={stroke(neck, tail[0], tail[1], 2, ink)} stroke="#e8753d" stroke-width="7" />
+			<path d={stroke(neck, tail[0], tail[1], 2, ink)} stroke="#de603d" stroke-width="10" />
 			<g transform={`translate(${neck.x} ${neck.y}) rotate(${angle})`}>
-				<path d="M-10 -2 Q0 2 10 -2" stroke="#ff9556" stroke-width="9" />
+				<path d="M-12 -1 Q-2 4 12 -2" stroke="#ff8552" stroke-width="11" />
 			</g>
 			<g transform={`translate(${head.x} ${head.y}) rotate(${angle})`}>
+				<path d="M-4 -26 C-6 -32 -10 -35 -14 -34 M-3 -26 Q-1 -35 5 -37" stroke-width="3.4" />
 				<path
-					d="M1 -26 C17 -26 27 -15 26 1 C26 16 15 27 -1 26 C-17 25 -27 15 -26 -2 C-25 -17 -15 -27 2 -26"
-					transform={`rotate(${Math.sin(ink * 3) * 7})`}
-					fill={autoplay ? 'var(--surface)' : 'var(--bg)'}
-					stroke-width="4.5"
+					d="M-29 3 C-29 -15 -16 -28 -1 -28 C17 -29 29 -15 29 4 C29 20 17 26 0 26 C-18 26 -29 20 -29 3Z"
+					fill="#fff4df"
+					stroke="var(--buddy-outline)"
+					stroke-width="3.5"
 				/>
-				<g transform={`translate(${gaze.x} ${gaze.y})`}>
-					{#each [-7, 7] as x (x)}
-						<path d={blink ? `M${x - 2} -2h4` : `M${x} -5v4`} stroke-width={blink ? 2.5 : 4} />
+				<g transform={`translate(${gaze.x} ${gaze.y + 2})`} stroke="#392f29">
+					{#each [-1, 1] as side (side)}
+						<ellipse cx={side * 14} cy="5" rx="3.5" ry="1.9" fill="#f4ad89" stroke="none" />
+						<path
+							d={blink ? `M${side * 9 - 2} -1h4` : `M${side * 9} -4v3`}
+							stroke-width={blink ? 2 : 4.4}
+						/>
 					{/each}
 					{#if surprised}
-						<ellipse cy="8" rx="2.5" ry="3.5" stroke-width="2.5" />
+						<ellipse cy="6" rx="2.3" ry="2.8" fill="#392f29" stroke-width="1" />
 					{:else}
-						<path d="M-4 7 Q0 11 4 7" stroke-width="2.6" />
+						<path d="M-3 5 Q0 8.5 3 5" stroke-width="2.1" />
 					{/if}
 				</g>
 			</g>
@@ -225,6 +241,7 @@
 		display: block;
 		user-select: none;
 		color: var(--fg);
+		--buddy-outline: color-mix(in srgb, var(--fg) 90%, #8f7157);
 		pointer-events: none;
 	}
 	.space svg {
