@@ -70,3 +70,29 @@ test('Pointer coordinates inherited from DOMPoint survive the reach and drag seq
 	for (let i = 0; i < 160; i++) buddy.step();
 	assert.ok(buddy.joints.every((p) => Number.isFinite(p.x) && Number.isFinite(p.y)));
 });
+
+test('A bent but balanced release straightens without folding onto the floor', () => {
+	const b = new Buddy();
+	b.grab({ ...b.joints[0] });
+	b.target = { x: 278, y: 175 };
+	for (let i = 0; i < 160; i++) b.step();
+	b.drop();
+	assert.equal(b.loose, false);
+	for (let i = 0; i < 120; i++) {
+		b.step();
+		assert.ok(b.joints[0].y < 185);
+	}
+	assert.ok(b.joints[0].y < 150);
+});
+test('A feet-first drop from above settles without falling over', () => {
+	const b = new Buddy();
+	b.grab({ ...b.joints[0] });
+	for (const p of [...b.joints, ...b.previous]) p.y -= 65;
+	b.drop();
+	assert.ok(b.loose);
+	for (let i = 0; i < 150; i++) {
+		b.step();
+		assert.ok(b.joints[0].y < 175);
+	}
+	assert.ok(b.joints[8].y > 310 && b.joints[10].y > 310);
+});

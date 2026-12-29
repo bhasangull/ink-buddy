@@ -101,6 +101,28 @@ export class Buddy {
 	previous = poseAt(240, 0);
 	grabbed = -1;
 	target?: Point;
+	// A foot can take the weight if the torso is upright and momentum stays over the stance.
+	private tryLanding(clearance: number) {
+		const j = this.joints;
+		const pelvis = j[hip];
+		const support = j[8].y > j[10].y ? j[8] : j[10];
+		if (support.y < floor - clearance || support.y - pelvis.y < 36 || pelvis.y - j[head].y < 68)
+			return false;
+		const dx = pelvis.x - this.previous[hip].x;
+		const dy = pelvis.y - this.previous[hip].y;
+		const center = pelvis.x * 0.65 + j[head].x * 0.35 + dx * 8;
+		if (Math.abs(dx) > 4 || dy < -1.5 || Math.abs(center - support.x) > 58) return false;
+		this.home = clamp(pelvis.x + dx * 3, this.left + 61, this.right - 61);
+		this.released = 0;
+		const bendDepth = clamp((pelvis.y - 236) / 36, 0, 1);
+		this.recovery = 0.97 - Math.max(bendDepth * 0.29, clamp(dy / 7, 0, 1) * 0.19);
+		for (const [i, p] of j.entries()) {
+			const old = this.previous[i];
+			old.x = p.x - (p.x - old.x) * 0.4;
+			old.y = p.y - (p.y - old.y) * 0.2;
+		}
+		return true;
+	}
 	resize(width: number, height: number) {
 		if (!(width > 0 && height > 0 && Number.isFinite(width) && Number.isFinite(height))) return;
 		this.left = 240 - width / 2;
@@ -146,11 +168,7 @@ export class Buddy {
 		this.gestureTime = 1;
 		this.canReach = false;
 		this.recovery = 0;
-		if (!isJump && this.joints[head].y < 167 && this.joints[8].y > 303 && this.joints[10].y > 303) {
-			this.released = 0;
-			this.home = clamp(this.joints[hip].x, this.left + 61, this.right - 61);
-			this.recovery = 0.83;
-		}
+		if (!isJump) this.tryLanding(12);
 		this.target = undefined;
 	}
 	// Fixed 120 Hz Verlet integration. Each link distributes its error between free ends.
@@ -163,10 +181,8 @@ export class Buddy {
 			const landed = j.some(
 				(p, i) => p.y >= floor - (i === head ? 25 : 1) && p.y >= this.previous[i].y,
 			);
-			if (landed && j[head].y < 166 && j[hip].y < 252 && this.released === 0.22) {
-				this.released = 0;
-				this.recovery = 0.76;
-			} else if (landed || this.released < 0.22) {
+			const balanced = landed && this.released === 0.22 && this.tryLanding(2);
+			if (!balanced && (landed || this.released < 0.22)) {
 				this.released = Math.max(0, this.released - 1 / 120);
 			}
 		}
