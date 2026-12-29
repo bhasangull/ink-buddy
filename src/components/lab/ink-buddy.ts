@@ -196,7 +196,8 @@ export class Buddy {
 		) {
 			this.canReach = false;
 			this.gestureTime = 0;
-			this.gestureTarget = { ...target };
+			// DOMPoint exposes coordinates through prototype getters, so spreading it loses them.
+			this.gestureTarget = pt(target.x, target.y);
 		}
 		const gesture =
 			smooth(this.gestureTime / 0.19) * (1 - smooth((this.gestureTime - 0.22) / 0.32));

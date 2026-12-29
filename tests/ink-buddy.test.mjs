@@ -60,3 +60,13 @@ test('A high throw stays airborne until landing and the figure remains reachable
 	for (let i = 0; i < 90; i++) buddy.step();
 	assert.ok(buddy.joints.every((p) => p.x >= 60 && p.x <= 420));
 });
+
+test('Pointer coordinates inherited from DOMPoint survive the reach and drag sequence', () => {
+	const buddy = new Buddy();
+	buddy.target = Object.create({ x: 298, y: 218 });
+	for (let i = 0; i < 30; i++) buddy.step();
+	assert.ok(buddy.grab({ ...buddy.joints[0] }));
+	buddy.drop();
+	for (let i = 0; i < 160; i++) buddy.step();
+	assert.ok(buddy.joints.every((p) => Number.isFinite(p.x) && Number.isFinite(p.y)));
+});

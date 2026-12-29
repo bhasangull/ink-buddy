@@ -49,9 +49,10 @@
 		return Number.isFinite(p.x) && Number.isFinite(p.y) ? p : undefined;
 	}
 	function down(e: PointerEvent) {
+		e.preventDefault();
+		stage.blur();
 		const p = point(e);
 		if (!p || active !== undefined || e.button !== 0 || !buddy.grab(p)) return;
-		e.preventDefault();
 		active = e.pointerId;
 		stage.setPointerCapture(active);
 	}
@@ -251,6 +252,13 @@
 		width: 100%;
 		height: 100%;
 		z-index: 8;
+		outline: none;
+		-webkit-tap-highlight-color: transparent;
+	}
+	svg:focus-visible .hit circle {
+		stroke: var(--fg);
+		stroke-width: 1.5;
+		stroke-dasharray: 3 4;
 	}
 	.hit {
 		pointer-events: visiblePainted;
